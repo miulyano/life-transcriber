@@ -63,6 +63,20 @@ def is_youtube_url(url: str) -> bool:
     return bool(YOUTUBE_URL_RE.match(url))
 
 
+# A finished VK broadcast is shared as /live<owner>_<id>, but yt-dlp's VK
+# extractor only matches /video<id> and /clip<id>: the live form falls through
+# to the generic extractor and fails on VK's badbrowser.php redirect. The same
+# id under /video resolves to the recording.
+_VK_LIVE_URL_RE = re.compile(
+    r"^(https?://(?:[a-z0-9-]+\.)?(?:vk\.com|vk\.ru|vkvideo\.ru)/)live(?=-?\d+_\d+)",
+    re.IGNORECASE,
+)
+
+
+def _normalize_vk_live_url(url: str) -> str:
+    return _VK_LIVE_URL_RE.sub(r"\1video", url)
+
+
 def detect_link_source_type(url: str) -> str:
     """Coarse platform label for a URL; matches the dispatch order of download_audio()."""
     if is_frameio_url(url):
@@ -191,6 +205,7 @@ async def download_audio(
                 "недоступна или Яндекс Музыка запросила проверку"
             ) from e
 
+    url = _normalize_vk_live_url(url)
     try:
         return await _download_with_ytdlp(
             url,

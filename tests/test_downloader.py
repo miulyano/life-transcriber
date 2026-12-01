@@ -588,3 +588,91 @@ async def test_download_audio_removes_cookies_copy_on_failure(
     with pytest.raises(RuntimeError, match="boom"):
         await download_audio("https://www.youtube.com/watch?v=abc", str(tmp_path))
     assert not os.path.exists(seen["path"])
+
+
+# --- VK "live" links ---------------------------------------------------------
+# yt-dlp's VK extractor only matches /video<id> and /clip<id>. A finished
+# broadcast is shared as /live<id>, which falls through to the generic
+# extractor and dies on VK's badbrowser.php redirect.
+
+
+_VK_LIVE_REWRITES = [
+    (
+        "https://vk.ru/live-123_456",
+        "https://vk.ru/video-123_456",
+    ),
+    (
+        "https://vk.com/live-123_456",
+        "https://vk.com/video-123_456",
+    ),
+    (
+        "https://m.vk.com/live-123_456",
+        "https://m.vk.com/video-123_456",
+    ),
+    # the list= access key must survive: yt-dlp needs it for unlisted videos
+    (
+        "https://vkvideo.ru/live-123_456?list=abcdef0123456789ab",
+        "https://vkvideo.ru/video-123_456?list=abcdef0123456789ab",
+    ),
+    # owner id without the group minus sign
+    (
+        "https://vk.com/live789_1011",
+        "https://vk.com/video789_1011",
+    ),
+    # yt-dlp's VK extractor is case-sensitive and rejects "www.": scheme and
+    # host are canonicalised, the rest of the URL is kept as is
+    ("HTTPS://VK.COM/live-1_2", "https://vk.com/video-1_2"),
+    ("https://www.vk.com/live-123_456", "https://vk.com/video-123_456"),
+    (
+        "https://WWW.VKVideo.ru/live-123_456?list=AbCdef0123456789ab",
+        "https://vkvideo.ru/video-123_456?list=AbCdef0123456789ab",
+    ),
+    ("http://vk.com/live-1_2", "http://vk.com/video-1_2"),
+    ("https://new.vk.com/live-1_2", "https://new.vk.com/video-1_2"),
+    ("https://vksport.vk.com/live-1_2", "https://vksport.vk.com/video-1_2"),
+]
+
+
+@pytest.mark.parametrize("url, expected", _VK_LIVE_REWRITES)
+def test_normalize_vk_live_url_rewrites_to_video(url, expected):
+    assert downloader_module._normalize_vk_live_url(url) == expected
+
+
+@pytest.mark.parametrize("url", [src for src, _ in _VK_LIVE_REWRITES])
+def test_normalized_vk_live_url_is_accepted_by_ytdlp_vk_extractor(url):
+    """The rewrite only helps if yt-dlp's VK extractor claims the result."""
+    vk = pytest.importorskip("yt_dlp.extractor.vk")
+    assert vk.VKIE.suitable(downloader_module._normalize_vk_live_url(url))
+
+
+@pytest.mark.parametrize("url", [
+    "https://vk.com/video-123_456",
+    "https://vk.com/clip-1_2",
+    # a community whose short name merely starts with "live"
+    "https://vk.com/live",
+    "https://vk.com/livejournal",
+    "https://vk.com/live_news",
+    # not VK
+    "https://example.com/live-1_2",
+    "https://notvk.com/live-1_2",
+    # a subdomain the VK extractor does not know: rewriting would not help
+    "https://foo.vk.com/live-1_2",
+    "https://www.youtube.com/live/abc",
+])
+def test_normalize_vk_live_url_leaves_other_urls_alone(url):
+    assert downloader_module._normalize_vk_live_url(url) == url
+
+
+@pytest.mark.asyncio
+async def test_download_audio_sends_vk_live_link_to_ytdlp_as_video(monkeypatch):
+    seen = {}
+
+    async def _fake_ytdlp(url, output_dir, **_kw):
+        seen["url"] = url
+        return "/tmp/x.mp3", _parse_ytdlp_meta(b"")
+
+    monkeypatch.setattr(downloader_module, "_download_with_ytdlp", _fake_ytdlp)
+
+    await download_audio("https://vk.ru/live-123_456", "/tmp")
+
+    assert seen["url"] == "https://vk.ru/video-123_456"

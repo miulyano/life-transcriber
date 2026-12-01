@@ -67,14 +67,21 @@ def is_youtube_url(url: str) -> bool:
 # extractor only matches /video<id> and /clip<id>: the live form falls through
 # to the generic extractor and fails on VK's badbrowser.php redirect. The same
 # id under /video resolves to the recording.
+#
+# That extractor is also case-sensitive and knows only the m./new./vksport.
+# subdomains, so the scheme and host are lowercased and "www." is dropped;
+# a host with any other subdomain is left alone (rewriting would not help).
 _VK_LIVE_URL_RE = re.compile(
-    r"^(https?://(?:[a-z0-9-]+\.)?(?:vk\.com|vk\.ru|vkvideo\.ru)/)live(?=-?\d+_\d+)",
+    r"^(https?)://(?:www\.)?((?:(?:m|new|vksport)\.)?(?:vk\.com|vk\.ru|vkvideo\.ru))"
+    r"/live(?=-?\d+_\d+)",
     re.IGNORECASE,
 )
 
 
 def _normalize_vk_live_url(url: str) -> str:
-    return _VK_LIVE_URL_RE.sub(r"\1video", url)
+    return _VK_LIVE_URL_RE.sub(
+        lambda m: f"{m[1]}://{m[2]}/video".lower(), url
+    )
 
 
 def detect_link_source_type(url: str) -> str:

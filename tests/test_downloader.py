@@ -596,7 +596,7 @@ async def test_download_audio_removes_cookies_copy_on_failure(
 # extractor and dies on VK's badbrowser.php redirect.
 
 
-@pytest.mark.parametrize("url, expected", [
+_VK_LIVE_REWRITES = [
     (
         "https://vk.ru/live-123_456",
         "https://vk.ru/video-123_456",
@@ -619,10 +619,30 @@ async def test_download_audio_removes_cookies_copy_on_failure(
         "https://vk.com/live789_1011",
         "https://vk.com/video789_1011",
     ),
-    ("HTTPS://VK.COM/live-1_2", "HTTPS://VK.COM/video-1_2"),
-])
+    # yt-dlp's VK extractor is case-sensitive and rejects "www.": scheme and
+    # host are canonicalised, the rest of the URL is kept as is
+    ("HTTPS://VK.COM/live-1_2", "https://vk.com/video-1_2"),
+    ("https://www.vk.com/live-123_456", "https://vk.com/video-123_456"),
+    (
+        "https://WWW.VKVideo.ru/live-123_456?list=AbCdef0123456789ab",
+        "https://vkvideo.ru/video-123_456?list=AbCdef0123456789ab",
+    ),
+    ("http://vk.com/live-1_2", "http://vk.com/video-1_2"),
+    ("https://new.vk.com/live-1_2", "https://new.vk.com/video-1_2"),
+    ("https://vksport.vk.com/live-1_2", "https://vksport.vk.com/video-1_2"),
+]
+
+
+@pytest.mark.parametrize("url, expected", _VK_LIVE_REWRITES)
 def test_normalize_vk_live_url_rewrites_to_video(url, expected):
     assert downloader_module._normalize_vk_live_url(url) == expected
+
+
+@pytest.mark.parametrize("url", [src for src, _ in _VK_LIVE_REWRITES])
+def test_normalized_vk_live_url_is_accepted_by_ytdlp_vk_extractor(url):
+    """The rewrite only helps if yt-dlp's VK extractor claims the result."""
+    vk = pytest.importorskip("yt_dlp.extractor.vk")
+    assert vk.VKIE.suitable(downloader_module._normalize_vk_live_url(url))
 
 
 @pytest.mark.parametrize("url", [
@@ -635,6 +655,8 @@ def test_normalize_vk_live_url_rewrites_to_video(url, expected):
     # not VK
     "https://example.com/live-1_2",
     "https://notvk.com/live-1_2",
+    # a subdomain the VK extractor does not know: rewriting would not help
+    "https://foo.vk.com/live-1_2",
     "https://www.youtube.com/live/abc",
 ])
 def test_normalize_vk_live_url_leaves_other_urls_alone(url):

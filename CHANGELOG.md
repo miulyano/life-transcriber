@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `python -m bot.tools.rebuild_transcript audit|rebuild` — найти записи с подозрительно коротким телом и пересобрать тело из сохранённых сегментов без повторной транскрибации
 - Результат транскрибации терялся с `Bad Request: message to be replied not found`, если исходное сообщение со ссылкой удалили, пока шла обработка. Теперь результат отправляется и без reply на исходник (`allow_sending_without_reply`)
 - Скачивание с YouTube падало с `HTTP Error 403: Forbidden`: yt-dlp теперь требует JS-runtime (deno) для решения подписей YouTube. В образы bot и webapp добавлен бинарь deno (`denoland/deno:bin`)
-- Ссылки на завершённые трансляции VK (`vk.com|vk.ru|vkvideo.ru/live-<owner>_<id>`) падали с `Unsupported URL`: VK-экстрактор yt-dlp понимает только `/video` и `/clip`. Теперь такая ссылка перед скачиванием переписывается в `/video-<owner>_<id>` (параметр `list=` сохраняется)
+- Ссылки на завершённые трансляции VK (`vk.com|vk.ru|vkvideo.ru/live-<owner>_<id>`) падали с `Unsupported URL`: VK-экстрактор yt-dlp понимает только `/video` и `/clip`. Теперь такая ссылка перед скачиванием переписывается в `/video-<owner>_<id>` (параметр `list=` сохраняется; схема и хост приводятся к нижнему регистру, `www.` убирается — экстрактор их иначе не принимает)
 
 ## [1.15.1] – 2026-07-14
 
